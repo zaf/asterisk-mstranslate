@@ -1,173 +1,192 @@
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN"
-    "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
-
-<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<!DOCTYPE html>
+<html lang="en">
 <head>
-  <meta name="generator" content="HTML Tidy for Linux/x86 (vers 25 March 2009), see www.w3.org" />
-  <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
-
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Text translation for Asterisk PBX</title>
-  <meta name="description" content=
-  "Asterisk AGI script for text translation using Microsoft Translator API." />
-  <style type="text/css">
-/*<![CDATA[*/
+  <meta name="description" content="Asterisk AGI and command-line tools for text translation and language detection using Azure AI Translator.">
+  <style>
     body {
-      margin-top: 1.0em;
+      margin: 1em 0;
       background-color: #f6772f;
-      font-family: Helvetica, Arial, FreeSans, san-serif;
+      font-family: Helvetica, Arial, FreeSans, sans-serif;
       color: #000000;
     }
     #container {
       margin: 0 auto;
-      width: 750px;
+      width: calc(100% - 2em);
+      max-width: 750px;
     }
-    h1 { font-size: 3.5em; color: #ffffff; margin-bottom: 3px; }
-    h1 .small { font-size: 0.4em; }
-    h1 a { text-decoration: none }
+    h1 {
+      font-size: 3.5em;
+      line-height: 1.1;
+      color: #ffffff;
+      margin-bottom: 3px;
+    }
+    h1 a { text-decoration: none; }
     h2 { font-size: 1.5em; color: #ffffff; }
-    h3 { text-align: center; color: #ffffff; }
     a { color: #ffffff; }
-    .description { font-size: 1.2em; margin-bottom: 30px; margin-top: 30px; font-style: italic;}
+    .description {
+      font-size: 1.2em;
+      margin: 30px 0;
+      font-style: italic;
+    }
     .download { float: right; }
-    pre { background: #000; color: #fff; padding: 15px;}
-    hr { border: 0; width: 80%; border-bottom: 1px solid #aaa}
-    .footer { text-align:center; padding-top:30px; font-style: italic; }
-  /*]]>*/
-  </style>
-  <style type="text/css">
-/*<![CDATA[*/
-  img.c1 {position: absolute; top: 0; right: 0; border: 0;}
-  /*]]>*/
+    .download a { margin-left: 0.75em; }
+    pre {
+      background: #000000;
+      color: #ffffff;
+      padding: 15px;
+      overflow-x: auto;
+    }
+    .footer {
+      text-align: center;
+      padding: 30px 0;
+      font-style: italic;
+    }
   </style>
 </head>
-
 <body>
-  <a href="https://github.com/zaf/asterisk-mstranslate"><img class="c1" src=
-  "http://s3.amazonaws.com/github/ribbons/forkme_right_darkblue_121621.png" alt=
-  "Fork me on GitHub" /></a>
-
-  <div id="container">
+  <main id="container">
     <div class="download">
-      <a href="https://github.com/zaf/asterisk-mstranslate/zipball/master"><img border="0" width=
-      "90" src="https://github.com/images/modules/download/zip.png" /></a> <a href=
-      "https://github.com/zaf/asterisk-mstranslate/tarball/master"><img border="0" width="90" src=
-      "https://github.com/images/modules/download/tar.png" /></a>
+      <a href="https://github.com/zaf/asterisk-mstranslate/archive/refs/heads/master.zip">ZIP</a>
+      <a href="https://github.com/zaf/asterisk-mstranslate/archive/refs/heads/master.tar.gz">tar.gz</a>
     </div>
 
-    <h1><a href="https://github.com/zaf/asterisk-mstranslate">Text translation for
-    Asterisk</a></h1>
+    <h1><a href="https://github.com/zaf/asterisk-mstranslate">Text translation for Asterisk</a></h1>
 
-    <div class="description">
-      Text translation and language detection for Asterisk using Microsoft Translator API.
-    </div>
+    <p class="description">
+      Text translation and language detection for Asterisk and the command line using Azure AI Translator.
+    </p>
 
-    <p>This script makes use of Microsoft Translator API to translate text strings and return them as channel variables.
-		See <a href="https://raw.github.com/zaf/asterisk-mstranslate/master/README">README</a> for a complete list
-    of supported languages.</p>
+    <p>
+      The AGI script translates text strings and returns translations or detected language codes as
+      channel variables. A command-line script is also included. See the
+      <a href="https://github.com/zaf/asterisk-mstranslate/blob/master/README">README</a> for complete
+      documentation.
+    </p>
 
     <h2>Dependencies</h2>
+    <ul>
+      <li>Perl, the Perl programming language</li>
+      <li>perl-libwww, the World-Wide Web library for Perl</li>
+      <li>perl-Crypt-SSLeay or perl-IO-Socket-SSL for TLS encryption</li>
+      <li>JSON::PP, included with modern Perl</li>
+      <li>URI::Escape for URI query parameter escaping</li>
+      <li>Internet access to contact Azure and retrieve translation data</li>
+    </ul>
+    <p>
+      Create an
+      <a href="https://learn.microsoft.com/azure/ai-services/translator/">Azure AI Translator resource</a>
+      and obtain its subscription key and, for a regional resource, its region.
+    </p>
 
-    <p>Perl:        The Perl Programming Language<br />
-    perl-libwww:    The World-Wide Web library for Perl<br />
-	Internet access in order to contact Microsoft and get the language data.<br /><br />
-	In order to use this script you have to subscribe to the Microsoft
-	Translator API on <a href="https://datamarket.azure.com/developer/applications/">Azure Marketplace</a><br />
-	Existing Bing API Keys from <a href=http://www.bing.com/developers/appids.aspx>Microsoft </a>
-	still work but they are considered deprecated and this method is no longer supported.</p>
+    <h2>Installation</h2>
+    <p>
+      To install, copy <code>mstranslate.agi</code> to your agi-bin directory, usually
+      <code>/var/lib/asterisk/agi-bin/</code>. Check <code>/etc/asterisk/asterisk.conf</code> to
+      confirm its location.
+    </p>
+    <p>
+      Set <code>MSTRANSLATE_SUBSCRIPTION_KEY</code> in the environment of the CLI or Asterisk process.
+      For a regional resource, also set <code>MSTRANSLATE_SUBSCRIPTION_REGION</code>; leave it unset
+      for a global resource. When using AGI, configure the Asterisk service so that the script inherits
+      these variables. Credentials are not accepted as command-line arguments.
+    </p>
+    <p>
+      Store credentials in a protected environment file, service manager configuration, or secret
+      manager rather than typing them into shell commands. Restrict any credential file to the
+      appropriate account, for example with mode <code>0600</code>.
+    </p>
 
-    <h2>Install</h2>
+    <h2>AGI usage</h2>
+    <p><code>agi(mstranslate.agi,"text",[target language],[source language])</code>:</p>
+    <ul>
+      <li>The text string is sent to Azure AI Translator for translation to the target language.</li>
+      <li>The translated text is stored in the channel variable <code>mstranslation</code>.</li>
+      <li>If the source language is omitted, the translator engine tries to auto-detect it.</li>
+      <li>
+        If the target language is omitted, the script detects the language and stores its code in the
+        channel variable <code>mslang</code>.
+      </li>
+    </ul>
+    <p>
+      Language codes consist of a two- or three-letter language identifier followed by optional
+      hyphen-separated subtags containing 2 to 8 letters or digits, for example <code>en</code>,
+      <code>fr</code>, or <code>zh-Hans</code>.
+    </p>
 
-    <p>To install copy mstranslate.agi to your agi-bin directory.<br />
-    Usually this is /var/lib/asterisk/agi-bin/<br />
-    To make sure check your /etc/asterisk/asterisk.conf file</p>
+    <h2>CLI usage</h2>
+    <pre>perl cli/mstranslate-cli.pl -l en -o fr -t "Hello world"
+perl cli/mstranslate-cli.pl -o fr -t "Hello world"
+perl cli/mstranslate-cli.pl -t "Salut tout le monde"
+perl cli/mstranslate-cli.pl -v</pre>
+    <p>
+      The first command translates explicitly from English to French, the second auto-detects the
+      source language, the third detects the language and prints <code>fr</code>, and the fourth lists
+      supported languages. Run <code>perl cli/mstranslate-cli.pl -h</code> for all options and examples.
+    </p>
 
-    <h2>Usage</h2>
-
-    <p><b>agi(mstranslate.agi,"text",[target language],[source language])</b>:
-	The text string will be send to Microsoft for translation to target language.
-	The translated text will be stored as a channel variable named <b>'mstranslation'</b>.
-	The setting of source language is optional, if not set the tranlator engine will try to auto detect it.
-	If both target language and source language are omitted the script performs language
-	detection on the given text string and returns the two-character language code
-	as the value of the channel variable <b>'mslang'</b>.</p>
-
-    <p>Asterisk dialplan examples:</p>
-    <pre>
-;Translate a text string from english to french:
+    <h2>Asterisk dialplan examples</h2>
+    <pre>;Translate a text string from English to French:
 exten => 1234,1,agi(mstranslate.agi,"This is some random text.",fr)
 exten => 1234,n,Verbose(1,Translated text: ${mstranslation})
 
-;Translate from greek to german:
+;Translate from Greek to German:
 exten => 1234,1,agi(mstranslate.agi,"Αυτό είναι ένα απλό τέστ στα ελληνικά.",de)
 exten => 1234,n,Verbose(1,Translated text: ${mstranslation})
 
-;Translate from japanese to english:
+;Translate from Japanese to English:
 exten => 1234,1,agi(mstranslate.agi,"これは、日本の簡単なテストです。良い一日を。",en)
 exten => 1234,n,Verbose(1,Translated text: ${mstranslation})
 
-</pre>
-    <pre>
-;Translate string to many languages:
-exten => 1235,1,Set(MYTEXT="This is some random text for translation.")
-exten => 1235,n,agi(mstranslate.agi,"${MYTEXT}",it)
-exten => 1235,n,Verbose(1,In Italian: ${mstranslation})
-
-exten => 1235,n,agi(mstranslate.agi,"${MYTEXT}",fr)
-exten => 1235,n,Verbose(1,In French: ${mstranslation})
-
-exten => 1235,n,agi(mstranslate.agi,"${MYTEXT}",ja)
-exten => 1235,n,Verbose(1,In Japanese: ${mstranslation})
-
-exten => 1235,n,agi(mstranslate.agi,"${MYTEXT}",es)
-exten => 1235,n,Verbose(1,In Spanish: ${mstranslation})
-
-</pre>
-    <pre>
-;Detect text language:
+;Detect the language of a text string:
 exten => 1236,1,Set(MYTEXT="This is some random text for detection.")
 exten => 1236,n,agi(mstranslate.agi,"${MYTEXT}")
-exten => 1236,n,Verbose(1,Detected language: ${mslang})
+exten => 1236,n,Verbose(1,Detected language: ${mslang})</pre>
 
-</pre>
-
-    <h2>License</h2>
-
-    <p>The mstranslate script for asterisk is distributed under the GNU General Public License
-    v2.</p>
-
-    <h2>Authors</h2>
-
-    <p><a href="http://github.com/zaf">Lefteris Zafiris</a> (zaf@fastmail.com)<br /></p>
+    <h2>API and security</h2>
+    <p>
+      The scripts use version 3.0 of the
+      <a href="https://learn.microsoft.com/azure/ai-services/translator/reference/v3-0-reference">Azure AI Translator REST API</a>
+      at <code>api.cognitive.microsofttranslator.com</code>. Both scripts use TLS to protect traffic in
+      transit between your system and Azure. AGI variable values are escaped, and values containing CR
+      or LF are rejected to protect the AGI command stream.
+    </p>
 
     <h2>Download</h2>
-	<p>You can get the latest stable version <a href=
-    "https://github.com/downloads/zaf/asterisk-mstranslate/asterisk-mstranslate-0.3.tar.gz">here</a>.<br />
-    Develompent snapshots are available in either <a href=
-    "https://github.com/zaf/asterisk-mstranslate/zipball/master">zip</a> or <a href=
-    "https://github.com/zaf/asterisk-mstranslate/tarball/master">tar formats.</a></p><a href=
-    "https://github.com/zaf/asterisk-mstranslate/tarball/master"></a>
+    <p>
+      Download the current source as a
+      <a href="https://github.com/zaf/asterisk-mstranslate/archive/refs/heads/master.zip">ZIP archive</a>
+      or a
+      <a href="https://github.com/zaf/asterisk-mstranslate/archive/refs/heads/master.tar.gz">tar.gz archive</a>,
+      or clone the project with <a href="https://git-scm.com/">Git</a>:
+    </p>
+    <pre>git clone https://github.com/zaf/asterisk-mstranslate.git</pre>
 
-    <p>You can also clone the project with <a href="http://git-scm.com">Git</a> by running:</p>
-    <pre>
-$ git clone git://github.com/zaf/asterisk-mstranslate
-</pre>
+    <h2>License</h2>
+    <p>
+      The mstranslate scripts for Asterisk are distributed under the
+      <a href="https://github.com/zaf/asterisk-mstranslate/blob/master/COPYING">GNU General Public License v2</a>.
+    </p>
 
-    <h2>Links</h2>
+    <h2>Author</h2>
+    <p><a href="https://github.com/zaf">Lefteris Zafiris</a> (zaf@fastmail.com)</p>
 
-	<p><a href="http://zaf.github.com/asterisk-speech-recog/">Speech recognition for asterisk</a><br />
-    <a href="http://zaf.github.com/asterisk-googletts/">GoogleTTS text to speech script for
-    asterisk</a><br />
-	<a href="http://zaf.github.com/asterisk-googletranslate/">Text translation using Google Translate
-    API for Asterisk</a><br />
-    <a href="http://zaf.github.com/asterisk-mstts/">Speech synthesis using Microsoft Translator
-    API for Asterisk</a><br />
-    <a href="http://zaf.github.com/Asterisk-Flite/">Asterisk Flite text to speech module</a><br />
-    <a href="http://zaf.github.com/Asterisk-eSpeak/">Asterisk e-Speak text to speech module</a></p>
+    <h2>Related projects</h2>
+    <ul>
+      <li><a href="https://github.com/zaf/asterisk-speech-recog">Speech recognition for Asterisk</a></li>
+      <li><a href="https://github.com/zaf/asterisk-googletts">GoogleTTS text-to-speech script for Asterisk</a></li>
+      <li><a href="https://github.com/zaf/asterisk-googletranslate">Text translation using Google Translate for Asterisk</a></li>
+      <li><a href="https://github.com/zaf/asterisk-mstts">Speech synthesis using Microsoft Translator for Asterisk</a></li>
+      <li><a href="https://github.com/zaf/Asterisk-Flite">Asterisk Flite text-to-speech module</a></li>
+      <li><a href="https://github.com/zaf/Asterisk-eSpeak">Asterisk eSpeak text-to-speech module</a></li>
+    </ul>
 
-    <div class="footer">
-      get the source code on GitHub : <a href=
-      "https://github.com/zaf/asterisk-mstranslate">zaf/asterisk-mstranslate</a>
-    </div>
-  </div>
+    <footer class="footer">
+      Get the source code on GitHub:
+      <a href="https://github.com/zaf/asterisk-mstranslate">zaf/asterisk-mstranslate</a>
+    </footer>
+  </main>
 </body>
 </html>
