@@ -1,7 +1,7 @@
 #!/usr/bin/env perl
 
 #
-# AGI script that uses MS Translator API for text translation.
+# AGI script that uses Azure AI Translator API for text translation.
 #
 # Copyright (C) 2012 - 2014, Lefteris Zafiris <zaf@fastmail.com>
 #
@@ -13,37 +13,34 @@
 # Usage
 # -----
 # agi(mstranslate.agi,"text",[target language],[source language]):
-# The text string will be send to MS Translator for translation to target language.
+# The text string will be sent to Azure AI Translator for translation to the target language.
 # The translated text will be stored as a channel variable named 'mstranslation'.
 # The setting of source language is optional, if not set the tranlator engine
 # will try to auto detect it.
 # If both target language and source language are omitted the script performs language
-# detection on the given text string and returns the two-character language code
-# as the value of the channel variable 'mslang'
+# detection on the given text string and returns the language code as the value
+# of the channel variable 'mslang'
 #
-# In order to use this script you have to subscribe to the Microsoft
-# Translator API on Azure Marketplace:
-# https://datamarket.azure.com/developer/applications/
-# and register your application with Azure DataMarket:
-# https://datamarket.azure.com/developer/applications/
+# Create an Azure AI Translator resource, then set MSTRANSLATE_SUBSCRIPTION_KEY
+# and, for regional resources, MSTRANSLATE_SUBSCRIPTION_REGION in the Asterisk
+# process environment:
+# https://learn.microsoft.com/azure/ai-services/translator/
 #
 
 use warnings;
 use strict;
-use URI::Escape;
+use URI::Escape qw(uri_escape);
 use LWP::UserAgent;
 use Encode qw(encode decode);
+use JSON::PP qw(encode_json decode_json);
 $| = 1;
 
 # ----------------------------------- #
 #   User defined parameters:          #
 # ----------------------------------- #
-# Your Azure Marketplace credentials. #
-my $clientid = "";
-my $clientsecret = "";
-
-# Use SSL for encryption              #
-my $use_ssl = 1;
+# Read credentials from the environment, not command-line arguments. #
+my $subscription_key = $ENV{MSTRANSLATE_SUBSCRIPTION_KEY} || "";
+my $subscription_region = $ENV{MSTRANSLATE_SUBSCRIPTION_REGION} || "";
 
 # Verbose debugging messages          #
 my $debug = 0;
@@ -54,12 +51,10 @@ my %AGI;
 my $text;
 my $in_lang;
 my $out_lang;
-my $atoken;
 my $url;
 my $ua;
 my $timeout = 10;
-my $host    = "api.microsofttranslator.com/V2/Http.svc";
-my $content = "text/plain";
+my $host    = "api.cognitive.microsofttranslator.com";
 
 # Store AGI input #
 ($AGI{arg_1}, $AGI{arg_2}, $AGI{arg_3}) = @ARGV;
@@ -73,13 +68,11 @@ my $name = " -- $AGI{request}:";
 
 # Reset channel variable. #
 foreach ("mstranslation", "mslang") {
-	print "SET VARIABLE \"$_\" \"-1\"\n";
-	checkresponse();
+	set_variable($_, "-1");
 }
 
-# Get access token #
-$atoken = get_access_token();
-die "$name No API key found. Aborting.\n" if (!$atoken);
+# Check API credentials #
+die "$name MSTRANSLATE_SUBSCRIPTION_KEY is not set. Aborting.\n" if (!$subscription_key);
 
 # Sanitising input #
 $AGI{arg_1} = decode('utf8', $AGI{arg_1});
@@ -90,18 +83,17 @@ for ($AGI{arg_1}) {
 	die "$name No text passed. Aborting\n" if (!length);
 	$text = $_;
 }
-$text = encode('utf8', $text);
 
 # Setting source and target language  #
 if (length($AGI{arg_2})) {
-	if ($AGI{arg_2} =~ /[a-zA-Z\-]{2,}/) {
-		$out_lang = $AGI{arg_2};
+	if ($AGI{arg_2} =~ /\A[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*\z/) {
+		$out_lang = uri_escape($AGI{arg_2});
 	} else {
 		die "$name Invalid output language setting.\n";
 	}
 	if (length($AGI{arg_3})) {
-		if ($AGI{arg_3} =~ /[a-zA-Z\-]{2,}/) {
-			$in_lang = $AGI{arg_3};
+		if ($AGI{arg_3} =~ /\A[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*\z/) {
+			$in_lang = uri_escape($AGI{arg_3});
 		} else {
 			warn "$name Invalid input language setting. Using auto-detect.\n";
 		}
@@ -113,77 +105,81 @@ if (length($AGI{arg_2})) {
 warn "$name Text passed for translation: $text\ntarget lang: $out_lang\n" if ($debug && $out_lang);
 warn "$name Text passed for language detection: $text\n" if ($debug && !$out_lang);
 
-# Initialise User angent #
-if ($use_ssl) {
-	$url = "https://" . $host;
-	$ua  = LWP::UserAgent->new(ssl_opts => {verify_hostname => 1});
-} else {
-	$url = "http://" . $host;
-	$ua  = LWP::UserAgent->new;
-}
-$ua->agent("Asterisk MS Translate module");
+# Initialise User agent #
+$url = "https://" . $host;
+$ua  = LWP::UserAgent->new(ssl_opts => {verify_hostname => 1});
+$ua->agent("Asterisk Azure AI Translator module");
 $ua->env_proxy;
 $ua->timeout($timeout);
-$text = uri_escape($text);
 
-# Translate text using MS Translator API #
+# Translate text using Azure AI Translator API #
 if ($in_lang && $out_lang) {
-	$url .= "/Translate?text=$text&from=$in_lang&to=$out_lang&contentType=$content&appid=$atoken";
+	$url .= "/translate?api-version=3.0&from=$in_lang&to=$out_lang";
 } elsif (!$in_lang && $out_lang) {
-	$url .= "/Translate?text=$text&to=$out_lang&contentType=$content&appid=$atoken";
+	$url .= "/translate?api-version=3.0&to=$out_lang";
 } elsif (!$out_lang) {
-	$url .= "/Detect?text=$text&appid=$atoken";
+	$url .= "/detect?api-version=3.0";
 }
 
-my $request = HTTP::Request->new('GET' => "$url");
+my $request = HTTP::Request->new('POST' => "$url");
+$request->header('Ocp-Apim-Subscription-Key' => $subscription_key);
+$request->header('Ocp-Apim-Subscription-Region' => $subscription_region) if ($subscription_region);
+$request->header('Content-Type' => 'application/json; charset=UTF-8');
+$request->content(encode_json([{Text => $text}]));
 my $response = $ua->request($request);
-die "$name Failed to fetch file.\n" if (!$response->is_success);
+die "$name Failed to fetch translation data.\n" if (!$response->is_success);
 # export resulted text to channel variable #
-$response->content =~ /<string.*?>(.*?)<\/string>/;
+my $data = decode_json($response->content);
+die "$name Invalid response from translation service.\n"
+	if (ref($data) ne 'ARRAY' || ref($data->[0]) ne 'HASH');
 
 if ($out_lang) {
-	my $trans = encode('utf8', $1);
-	print "SET VARIABLE \"mstranslation\" \"$trans\"\n";
-	checkresponse();
+	die "$name Invalid response from translation service.\n"
+		if (ref($data->[0]{translations}) ne 'ARRAY'
+			|| ref($data->[0]{translations}[0]) ne 'HASH'
+			|| !defined($data->[0]{translations}[0]{text})
+			|| ref($data->[0]{translations}[0]{text}));
+	my $trans = encode('utf8', $data->[0]{translations}[0]{text});
+	set_variable("mstranslation", $trans);
 } else {
-	print "SET VARIABLE \"mslang\" \"$1\"\n";
-	checkresponse();
+	die "$name Invalid response from translation service.\n"
+		if (!defined($data->[0]{language}) || ref($data->[0]{language}));
+	set_variable("mslang", $data->[0]{language});
 }
 
 exit;
 
-sub get_access_token {
-# Obtaining an Access Token #
-	my $tk_ua = LWP::UserAgent->new(ssl_opts => {verify_hostname => 1});
-	$tk_ua->timeout($timeout);
-	my $response = $tk_ua->post(
-		"https://datamarket.accesscontrol.windows.net/v2/OAuth2-13/",
-		[
-			client_id     => $clientid,
-			client_secret => $clientsecret,
-			scope         => 'http://api.microsofttranslator.com',
-			grant_type    => 'client_credentials',
-		],
-	);
-	if ($response->is_success) {
-		$response->content =~ /^\{"token_type":".*","access_token":"(.*?)","expires_in":".*?","scope":".*?"\}$/;
-		my $token = uri_escape("Bearer $1");
-		return("$token");
-	} else {
-		die "$name Failed to get Access Token.\n";
-	}
+sub set_variable {
+	my ($variable, $value) = @_;
+
+	# Escape quoted argument content and keep the value on one AGI command line.
+	die "$name Newline in AGI variable $variable. Aborting.\n" if ($value =~ /[\r\n]/);
+	$value =~ s/([\\"])/\\$1/g;
+	print "SET VARIABLE \"$variable\" \"$value\"\n";
+	my ($result) = checkresponse();
+	die "$name Failed to set AGI variable $variable.\n" if (!defined($result) || $result < 0);
+	return;
 }
 
 sub checkresponse {
 	my $input = <STDIN>;
 	my @values;
 
+	if (!defined($input)) {
+		warn "$name AGI input closed unexpectedly.\n";
+		return (-1, -1);
+	}
 	chomp $input;
 	if ($input =~ /^200 result=(-?\d+)\s?(.*)$/) {
 		warn "$name Command returned: $input\n" if ($debug);
 		@values = ("$1", "$2");
 	} else {
-		$input .= <STDIN> if ($input =~ /^520-Invalid/);
+		if ($input =~ /^520-Invalid/) {
+			while (my $line = <STDIN>) {
+				$input .= $line;
+				last if ($line =~ /^520 End of proper usage/);
+			}
+		}
 		warn "$name Unexpected result: $input\n";
 		@values = (-1, -1);
 	}

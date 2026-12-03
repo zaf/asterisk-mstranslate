@@ -1,60 +1,74 @@
 ==============================================
-   Microsoft Translator script for Asterisk
+   Azure AI Translator script for Asterisk
 ==============================================
 
-This script makes use of Microsoft Translator to translate
-text strings and return them as channel variables.
+The AGI script uses Azure AI Translator to translate text strings and return
+translations or detected language codes as channel variables. A command-line
+script is also included.
 
 ------------
 Requirements
 ------------
 Perl         The Perl Programming Language
 perl-libwww  The World-Wide Web library for Perl
-perl-Crypt-SSLeay or perl-IO-Socket-SSL for use of SSL/TLS encryption
-Internet access in order to contact MS and get the language data.
+perl-Crypt-SSLeay or perl-IO-Socket-SSL for TLS encryption
+JSON::PP     JSON encoder/decoder (included with modern Perl)
+URI::Escape  URI query parameter escaping
+Internet access to contact Azure and retrieve translation data.
 
-To use this script you have to subscribe to the Microsoft Translator API on Azure Marketplace:
-https://datamarket.azure.com/developer/applications/
-and register your application with Azure DataMarket:
-https://datamarket.azure.com/developer/applications/
+To use these scripts, create an Azure AI Translator resource and obtain its
+subscription key and, for a regional resource, its region:
+https://learn.microsoft.com/azure/ai-services/translator/
 
 ------------
 Installation
 ------------
-To install copy mstrasnlate.agi to your agi-bin directory.
-Usually this is /var/lib/asterisk/agi-bin/
-To make sure check your /etc/asterisk/asterisk.conf file
+To install, copy mstranslate.agi to your agi-bin directory, usually
+/var/lib/asterisk/agi-bin/. Check /etc/asterisk/asterisk.conf to confirm its
+location.
+
+Set MSTRANSLATE_SUBSCRIPTION_KEY in the environment of the CLI or Asterisk
+process. For a regional resource, also set MSTRANSLATE_SUBSCRIPTION_REGION;
+leave it unset for a global resource. When using AGI, configure the Asterisk
+service so that the script inherits these variables. Credentials are not
+accepted as command-line arguments.
+
+Store credentials in a protected environment file, service manager configuration,
+or secret manager rather than typing them into shell commands. Restrict any
+credential file to the appropriate account, for example with mode 0600.
 
 -----
 Usage
 -----
 agi(mstranslate.agi,"text",[target language],[source language]):
- The text string will be send to MS Translator for translation to target language.
- The translated text will be stored as a channel variable named 'mstranslation'.
- The setting of source language is optional, if not set the tranlator engine
- will try to auto detect it.
- If both target language and source language are omitted the script performs language
- detection on the given text string and returns the two-character language code
- as the value of the channel variable 'mslang'
+ The text string is sent to Azure AI Translator for translation to the target language.
+ The translated text is stored in a channel variable named 'mstranslation'.
+ If the source language is omitted, the translator engine tries to auto-detect it.
+ If the target language is omitted, the script performs language detection on the
+ given text and stores the detected language code in the channel variable 'mslang'.
+
+Language codes consist of a two- or three-letter language identifier followed
+by optional hyphen-separated subtags containing 2 to 8 letters or digits, for
+example en, fr, or zh-Hans.
 
 --------
 Examples
 --------
-sample dialplan code for your extensions.conf
+Sample dialplan code for extensions.conf:
 
-;Translate a text string from english to french:
+;Translate a text string from English to French:
 exten => 1234,1,agi(mstranslate.agi,"This is some random text.",fr)
 exten => 1234,n,Verbose(1,Translated text: ${mstranslation})
 
-;Translate from greek to german:
+;Translate from Greek to German:
 exten => 1234,1,agi(mstranslate.agi,"Αυτό είναι ένα απλό τέστ στα ελληνικά.",de)
 exten => 1234,n,Verbose(1,Translated text: ${mstranslation})
 
-;Translate from japanese to english:
+;Translate from Japanese to English:
 exten => 1234,1,agi(mstranslate.agi,"これは、日本の簡単なテストです。良い一日を。",en)
 exten => 1234,n,Verbose(1,Translated text: ${mstranslation})
 
-;Translate string to many languages:
+;Translate a string into multiple languages:
 exten => 1235,1,Set(MYTEXT="This is some random text for translation.")
 exten => 1235,n,agi(mstranslate.agi,"${MYTEXT}",it)
 exten => 1235,n,Verbose(1,In Italian: ${mstranslation})
@@ -68,7 +82,7 @@ exten => 1235,n,Verbose(1,In Japanese: ${mstranslation})
 exten => 1235,n,agi(mstranslate.agi,"${MYTEXT}",es)
 exten => 1235,n,Verbose(1,In Spanish: ${mstranslation})
 
-;Detect text language:
+;Detect the language of a text string:
 exten => 1236,1,Set(MYTEXT="This is some random text for detection.")
 exten => 1236,n,agi(mstranslate.agi,"${MYTEXT}")
 exten => 1236,n,Verbose(1,Detected language: ${mslang})
@@ -77,91 +91,77 @@ exten => 1236,n,Verbose(1,Detected language: ${mslang})
 -------------------
 Supported Languages
 -------------------
-Translation is possible between any two of these languages:
-ar		bg		ca
-zh-CHS		zh-CHT
-cs		da		nl
-en		et		fi
-fr		de		el
-ht		he		hi
-mww		hu		id
-it		ja		ko
-lv		lt		no
-pl		pt		ro
-ru		sk		sl
-es		sv		th
-tr		uk		vi
+To display the current list of languages supported for translation after
+configuring the environment, run:
+cli/mstranslate-cli.pl -v
+
+Run cli/mstranslate-cli.pl -h for all CLI options and examples.
 
 -----------------------
 Security Considerations
 -----------------------
-This script contacts MS servers in order to get language and text data.
-The script uses TLS to encrypt all the traffic between your pbx and MS servers
-so no 3rd party can eavesdrop your communication.
+These scripts contact Azure servers to retrieve language and translation data.
+Both scripts use TLS to protect traffic in transit between your system and
+Azure. Subscription keys are read from the process environment rather than
+command-line arguments. AGI variable values are escaped, and values containing
+CR or LF are rejected to protect the AGI command stream.
 
 -------
 License
 -------
-The MStranslate script for asterisk is distributed under the GNU General Public
-License v2. See COPYING for details.
+The mstranslate scripts for Asterisk are distributed under the GNU General
+Public License v2. See COPYING for details.
 
 --------
 Homepage
 --------
-http://zaf.github.com/asterisk-mstranslate/
+https://github.com/zaf/asterisk-mstranslate
 
 ---------------
 API Description
 ---------------
 
+The scripts use version 3.0 of the Azure AI Translator REST API at:
+https://api.cognitive.microsofttranslator.com
+
+Translation and detection requests authenticate with these headers:
+Ocp-Apim-Subscription-Key: subscription-key
+Ocp-Apim-Subscription-Region: region
+
+The region header is required for regional resources and omitted for global
+resources.
+
 Text Translation:
 
 Request
 -------
-GET    http://api.microsofttranslator.com/V2/Http.svc/Translate
+POST   /translate?api-version=3.0&to=target-language&from=source-language
 
-Parameters
-----------
-appId
- Required. If the Authorization header is used, leave the appid field empty else a string
- containing "Bearer" + " " + access token.
-
-text
- Required. A string representing the text to translate.
-
-from
- Optional. A string representing the language code of the translation text.
-
-to
- Required. A string representing the language code to translate the text into.
-
-contentType
- Required. The format of the text being translated. The supported formats are "text/plain"
- and "text/html". Any HTML needs to be well-formed.
-
-category
- Optional. The category of the text to translate. The only supported category is "general".
+The from parameter is optional; omit it to auto-detect the source language.
+Requests use Content-Type: application/json; charset=UTF-8 with this JSON body:
+[{"Text":"Text to translate"}]
 
 Response
 --------
-A string representing the translated text.
-
+The translated text is read from translations[0].text in the first response object.
 
 Language Detection:
 
 Request
 -------
-GET    http://api.microsofttranslator.com/V2/Http.svc/Detect
+POST   /detect?api-version=3.0
 
-Parameters
-----------
-appId
- Required. If the Authorization header is used, leave the appid field empty else a string
- containing "Bearer" + " " + access token.
-
-text
- Required. A string containing some text whose language is to be identified.
+Requests use Content-Type: application/json; charset=UTF-8 with this JSON body:
+[{"Text":"Text to detect"}]
 
 Response
 --------
-A string containing a two-character Language code for the given text.
+The detected language code is read from language in the first response object.
+
+Supported Languages:
+
+Request
+-------
+GET    /languages?api-version=3.0&scope=translation
+
+The response contains the supported language codes under the translation property.

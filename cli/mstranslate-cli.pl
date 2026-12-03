@@ -1,78 +1,68 @@
 #!/usr/bin/env perl
 
 #
-# Script that uses Microsoft Translator for text translation.
+# Script that uses Azure AI Translator for text translation.
 #
 # Copyright (C) 2012 - 2014, Lefteris Zafiris <zaf@fastmail.com>
 #
 # This program is free software, distributed under the terms of
 # the GNU General Public License Version 2.
 #
-# In order to use this script you have to subscribe to the Microsoft
-# Translator API on Azure Marketplace:
-# https://datamarket.azure.com/developer/applications/
-# and register your application with Azure DataMarket:
-# https://datamarket.azure.com/developer/applications/
+# Create an Azure AI Translator resource, then set MSTRANSLATE_SUBSCRIPTION_KEY
+# and, for regional resources, MSTRANSLATE_SUBSCRIPTION_REGION in the process
+# environment:
+# https://learn.microsoft.com/azure/ai-services/translator/
 #
 
 use warnings;
 use strict;
 use Getopt::Std;
-use URI::Escape;
+use URI::Escape qw(uri_escape);
 use LWP::UserAgent;
+use Encode qw(encode decode);
+use JSON::PP qw(encode_json decode_json);
 
 # --------------------------------------- #
-# Here you can assing your client ID and  #
-# client secret from Azure Marketplace.   #
-my $clientid = "";
-my $clientsecret = "";
+# Read credentials from the environment, not command-line arguments. #
+my $subscription_key = $ENV{MSTRANSLATE_SUBSCRIPTION_KEY} || "";
+my $subscription_region = $ENV{MSTRANSLATE_SUBSCRIPTION_REGION} || "";
 # --------------------------------------- #
 
 my %options;
 my $input;
 my $in_lang;
 my $out_lang;
-my $atoken;
 my $url;
 my $ua;
-my $use_ssl = 0;
 my $timeout = 15;
-my $content = "text/plain";
-my $host    = "api.microsofttranslator.com/V2/Http.svc";
+my $host    = "api.cognitive.microsofttranslator.com";
 
 VERSION_MESSAGE() if (!@ARGV);
 
-getopts('o:l:t:f:c:hqev', \%options);
+getopts('o:l:t:f:hqev', \%options);
 
 # Dislpay help messages #
 VERSION_MESSAGE() if (defined $options{h});
 
-($clientid, $clientsecret) = split(/:/, $options{c}, 2) if (defined $options{c});
-$atoken = get_access_token();
-
-if (!$atoken) {
-	say_msg("You must have a client ID from Azure Marketplace to use this script.");
+if (!$subscription_key) {
+	say_msg("Set MSTRANSLATE_SUBSCRIPTION_KEY in the environment.");
 	exit 1;
-}
-# set SSL encryption #
-if (defined $options{e}) {
-	$use_ssl = 1;
 }
 
 lang_list() if (defined $options{v});
 
 # check if language settings are valid #
 if (defined $options{l}) {
-	if ($options{l} =~ /[a-zA-Z\-]{2,}/) {
-		$in_lang = $options{l};
+	if ($options{l} =~ /\A[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*\z/) {
+		$in_lang = uri_escape($options{l});
 	} else {
 		say_msg("Invalid input language setting. Using auto-detect.");
 	}
 }
 
 if (defined $options{o}) {
-	if ($options{o} =~ /[a-zA-Z\-]{2,}/) {
-		$out_lang = $options{o};
+	if ($options{o} =~ /\A[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*\z/) {
+		$out_lang = uri_escape($options{o});
 	} else {
 		say_msg("Invalid output language setting. Aborting.");
 		exit 1;
@@ -97,6 +87,7 @@ if (defined $options{t}) {
 	exit 1;
 }
 
+$input = decode('utf8', $input);
 for ($input) {
 	s/[\\|*~<>^\n\(\)\[\]\{\}[:cntrl:]]/ /g;
 	s/\s+/ /g;
@@ -105,78 +96,68 @@ for ($input) {
 		say_msg("No text passed for translation.");
 		exit 1;
 	}
-	$_ = uri_escape($_);
 }
 
-# Initialise User angent #
-if ($use_ssl) {
-	$url = "https://" . $host;
-	$ua  = LWP::UserAgent->new(ssl_opts => {verify_hostname => 1});
-} else {
-	$url = "http://" . $host;
-	$ua  = LWP::UserAgent->new;
-}
+# Initialise User agent #
+$url = "https://" . $host;
+$ua  = LWP::UserAgent->new(ssl_opts => {verify_hostname => 1});
 $ua->env_proxy;
 $ua->timeout($timeout);
 
 if ($in_lang && $out_lang) {
-	$url .= "/Translate?text=$input&from=$in_lang&to=$out_lang&contentType=$content&appid=$atoken";
+	$url .= "/translate?api-version=3.0&from=$in_lang&to=$out_lang";
 } elsif (!$in_lang && $out_lang) {
-	$url .= "/Translate?text=$input&to=$out_lang&contentType=$content&appid=$atoken";
+	$url .= "/translate?api-version=3.0&to=$out_lang";
 } elsif (!$out_lang) {
-	$url .= "/Detect?text=$input&appid=$atoken";
+	$url .= "/detect?api-version=3.0";
 }
 
-my $request = HTTP::Request->new('GET' => "$url");
+my $request = HTTP::Request->new('POST' => "$url");
+$request->header('Ocp-Apim-Subscription-Key' => $subscription_key);
+$request->header('Ocp-Apim-Subscription-Region' => $subscription_region) if ($subscription_region);
+$request->header('Content-Type' => 'application/json; charset=UTF-8');
+$request->content(encode_json([{Text => $input}]));
 my $response = $ua->request($request);
 if (!$response->is_success) {
 	say_msg("Failed to fetch translation data.");
 	exit 1;
 } else {
-	$response->content =~ /<string.*?>(.*?)<\/string>/;
-	print "$1\n";
+	my $data = decode_json($response->content);
+	if (ref($data) ne 'ARRAY' || ref($data->[0]) ne 'HASH') {
+		say_msg("Invalid response from translation service.");
+		exit 1;
+	}
+	if ($out_lang) {
+		if (ref($data->[0]{translations}) ne 'ARRAY'
+			|| ref($data->[0]{translations}[0]) ne 'HASH'
+			|| !defined($data->[0]{translations}[0]{text})
+			|| ref($data->[0]{translations}[0]{text})) {
+			say_msg("Invalid response from translation service.");
+			exit 1;
+		}
+		print encode('utf8', $data->[0]{translations}[0]{text}), "\n";
+	} else {
+		if (!defined($data->[0]{language}) || ref($data->[0]{language})) {
+			say_msg("Invalid response from translation service.");
+			exit 1;
+		}
+		print "$data->[0]{language}\n";
+	}
 }
 exit 0;
 
-sub get_access_token {
-# Obtaining an Access Token #
-	my $tk_ua = LWP::UserAgent->new(ssl_opts => {verify_hostname => 1});
-	$tk_ua->timeout($timeout);
-	my $response = $tk_ua->post(
-		"https://datamarket.accesscontrol.windows.net/v2/OAuth2-13/",
-		[
-			client_id     => $clientid,
-			client_secret => $clientsecret,
-			scope         => 'http://api.microsofttranslator.com',
-			grant_type    => 'client_credentials',
-		],
-	);
-	if ($response->is_success) {
-		$response->content =~ /^\{"token_type":".*","access_token":"(.*?)","expires_in":".*?","scope":".*?"\}$/;
-		my $token = uri_escape("Bearer $1");
-		return("$token");
-	} else {
-		say_msg("Failed to get Access Token.");
-		return("");
-	}
-}
-
 sub lang_list {
 # Display the list of supported languages, we can translate between any two of these languages #
-	if ($use_ssl) {
-		$url = "https://" . $host;
-		$ua  = LWP::UserAgent->new(ssl_opts => {verify_hostname => 1});
-	} else {
-		$url = "http://" . $host;
-		$ua  = LWP::UserAgent->new;
-	}
+	$url = "https://" . $host;
+	$ua  = LWP::UserAgent->new(ssl_opts => {verify_hostname => 1});
 	$ua->env_proxy;
 	$ua->timeout($timeout);
-	my $request = HTTP::Request->new('GET' => "$url/GetLanguagesForTranslate?appid=$atoken");
+	my $request = HTTP::Request->new('GET' => "$url/languages?api-version=3.0&scope=translation");
 	my $response = $ua->request($request);
 	if ($response->is_success) {
+		my $data = decode_json($response->content);
 		print "Supported languages list:\n",
-			join("\n", grep(/[a-zA-Z\-]{2,}/, split(/<.+?>/, $response->content))), "\n";
+			join("\n", sort keys %{$data->{translation}}), "\n";
 	} else {
 		say_msg("Failed to fetch language list.");
 	}
@@ -192,22 +173,20 @@ sub say_msg {
 
 sub VERSION_MESSAGE {
 # Help message #
-	print "Text translation using Microsoft Translator API.\n\n",
-		"In order to use this script you have to subscribe to the Microsoft\n",
-		"Translator API on Azure Marketplace:\n",
-		"https://datamarket.azure.com/developer/applications/\n",
-		"Existing API Keys from http://www.bing.com/developers/appids.aspx\n",
-		"still work but they are considered deprecated and this method is no longer supported.\n\n",
+	print "Text translation using Azure AI Translator API.\n\n",
+		"Create an Azure AI Translator resource and set\n",
+		"MSTRANSLATE_SUBSCRIPTION_KEY in the environment. For regional resources,\n",
+		"also set MSTRANSLATE_SUBSCRIPTION_REGION.\n",
+		"https://learn.microsoft.com/azure/ai-services/translator/\n\n",
 		 "Supported options:\n",
 		 " -t <text>      text string for translation\n",
 		 " -f <file>      text file to translate\n",
 		 " -l <lang>      specify the input language (optional)\n",
 		 " -o <lang>      specify the output language\n",
-		 " -c <clientid>  set the Azure marketplace credentials (clientid:clientsecret)\n",
 		 " -q             quiet (Don't print any messages or warnings)\n",
-		 " -e             use SSL for encryption\n",
+		 " -e             deprecated; TLS is always used\n",
 		 " -h             this help message\n",
-		 " -v             suppoted languages list\n\n",
+		 " -v             supported languages list\n\n",
 		 "Examples:\n",
 		 "$0 -o fr -t \"Hello world\"\n\tTranslate \"Hello world\" in French.\n",
 		 "$0 -t \"Salut tout le monde\"\n\tDetect the language of the text string.\n\n";
